@@ -9,10 +9,11 @@ import socket
 from mythoframe.jobs import JobStore
 from mythoframe.local_runtime import COMFY_HOST, COMFY_PORT, _protected_tree_digest, comfy_profile_root, confined_workspace_path
 from mythoframe.runtime047 import COMFY047_SPEC
+from mythoframe.runtime048 import COMFY048_SPEC
 from mythoframe.storage import atomic_write_text
 
-PROFILES = {"comfy047_local": COMFY047_SPEC}
-DEFAULT_PROFILE = "comfy047_local"
+PROFILES = {"comfy047_local": COMFY047_SPEC, "comfy048_local": COMFY048_SPEC}
+DEFAULT_PROFILE = "comfy048_local"
 
 
 def _require_idle(root: Path) -> None:

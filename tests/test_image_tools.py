@@ -60,6 +60,15 @@ class ImageGraphTests(TestCase):
         self.assertEqual(graph["8"]["inputs"]["width"], 2095)
         self.assertEqual(graph["9"]["inputs"]["images"], ["11", 0])
 
+    def test_birefnet_uses_native_foreground_mask_without_inversion(self):
+        graph = tools.birefnet_graph(image="in.png", prefix="test")
+        self.assertEqual(graph["2"]["inputs"]["bg_removal_name"], tools.BIREFNET)
+        self.assertEqual(graph["3"]["inputs"]["image"], ["1", 0])
+        self.assertEqual(graph["4"]["inputs"]["mask"], ["3", 0])
+        self.assertEqual(graph["9"]["inputs"]["images"], ["4", 0])
+        with self.assertRaisesRegex(ValueError, "原图"):
+            tools.birefnet_graph(image="", prefix="test")
+
     def test_dimensions_and_strength_fail_closed(self):
         for args in ((0,1024),(True,1024),(8200,1024),(256,8192)):
             with self.assertRaises(ValueError):
@@ -72,7 +81,7 @@ class ImageJobTests(TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name); self.project = fixture(self.root)
-        self.status = patch.object(tools, "tool_status", return_value={"sdxl_ready":True,"fibo_ready":True,"runtime_ready":True})
+        self.status = patch.object(tools, "tool_status", return_value={"sdxl_ready":True,"fibo_ready":True,"birefnet_ready":True,"runtime_ready":True})
         self.status.start(); self.addCleanup(self.status.stop)
         self.require = patch.object(tools, "require_model")
         self.require.start(); self.addCleanup(self.require.stop)
@@ -111,6 +120,20 @@ class ImageJobTests(TestCase):
         with patch.object(tools,"_stage", side_effect=[{"width":1024,"height":1024},{"width":512,"height":512}]):
             with self.assertRaisesRegex(ValueError,"尺寸完全一致"):
                 self.enqueue(mode="fibo_edit",image={"data_base64":"x"},mask={"data_base64":"y"})
+
+    def test_foreground_mask_queues_without_prompt_and_cannot_be_adopted(self):
+        with patch.object(tools, "_stage", return_value={"width":1024,"height":1024,"path":"original.png"}):
+            job = JobStore(self.root).get_job(self.enqueue(mode="birefnet_mask", prompt="", image={"data_base64":"x"})["job_id"])
+        self.assertEqual(job.input["prompt"], "")
+        with patch.object(JobStore,"get_job",return_value=replace(job,state="succeeded")):
+            with self.assertRaisesRegex(ValueError,"不能作为分镜"):
+                tools.adopt_image_tool(self.root,self.project.name,{"job_id":job.id})
+
+    def test_retired_h3_image_mode_cannot_queue_new_jobs(self):
+        with patch.object(tools, "_stage") as stage:
+            with self.assertRaisesRegex(ValueError, "本机图像工具"):
+                self.enqueue(mode="h3_image", image={"data_base64":"x"})
+            stage.assert_not_called()
 
     def test_draft_cannot_silently_ignore_uploaded_source(self):
         with patch.object(tools,"_stage",return_value={"width":1024,"height":1024}):
@@ -185,3 +208,16 @@ class Runtime044Tests(TestCase):
             self.assertIn("community-upgrade-20261107/models",config)
             self.assertIn("checkpoints: checkpoints",config)
             self.assertFalse(tools.tool_status(root)["sdxl_ready"])
+
+    def test_048_sees_sidecar_models_and_keeps_relay_config(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            marker=root/".mythoframe/runtime-profile.json"; marker.parent.mkdir()
+            marker.write_text('{"schema_version":1,"profile":"comfy048_local"}')
+            self.assertIn("platform-upgrade-20261210",str(runtime.comfy_root(root)))
+            path,config=runtime._comfy_model_config(root)
+            self.assertEqual(path.name,"comfy048-model-paths.yaml")
+            self.assertIn("community-upgrade-20261115/models",config)
+            self.assertIn("background_removal: background_removal",config)
+            self.assertEqual(runtime._runtime_spec(root,"comfy")["file_count"],65002)
+            self.assertFalse(tools.tool_status(root)["birefnet_ready"])

@@ -27,13 +27,14 @@ from typing import Any
 COMFY_HOST = "127.0.0.1"
 COMFY_PORT = 8188
 COMFY_URL = f"http://{COMFY_HOST}:{COMFY_PORT}"
-COMFY_RELAY_PROFILES = frozenset({"comfy047_local"})
+COMFY_RELAY_PROFILES = frozenset({"comfy047_local", "comfy048_local"})
 COMFY_IMAGE_TOOL_PROFILES = COMFY_RELAY_PROFILES | {"comfy044_local"}
 COMFY_MODERN_PROFILES = COMFY_IMAGE_TOOL_PROFILES | {"comfy041_flux3"}
 COMFY_PORTABLE_DIRS = {
     "comfy041_flux3": "community-upgrade-20261017",
     "comfy044_local": "community-upgrade-20261107",
     "comfy047_local": "platform-upgrade-20261206",
+    "comfy048_local": "platform-upgrade-20261210",
 }
 OLLAMA_HOST = "127.0.0.1:11434"
 OLLAMA_URL = f"http://{OLLAMA_HOST}"
@@ -231,6 +232,9 @@ def comfy_profile(workspace_root: Path) -> str:
 
 
 def _runtime_spec(workspace_root: Path, service: str) -> dict[str, Any]:
+    if service == "comfy" and comfy_profile(workspace_root) == "comfy048_local":
+        from mythoframe.runtime048 import COMFY048_SPEC
+        return COMFY048_SPEC
     if service == "comfy" and comfy_profile(workspace_root) == "comfy047_local":
         from mythoframe.runtime047 import COMFY047_SPEC
         return COMFY047_SPEC
@@ -263,6 +267,10 @@ def _comfy_model_config(root: Path, *, profile: str | None = None) -> tuple[Path
         relay = confined_workspace_path(root, ".tools", "community-upgrade-20261115", "models")
         text += ("relay:\n  base_path: " + json.dumps(relay.as_posix()) +
                  "\n  diffusion_models: diffusion_models\n  vae: vae\n")
+    if profile == "comfy048_local":
+        tools_store = confined_workspace_path(root, ".tools", COMFY_PORTABLE_DIRS[profile], "models")
+        text += ("upgraded:\n  base_path: " + json.dumps(tools_store.as_posix()) +
+                 "\n  background_removal: background_removal\n")
     return path, text
 
 

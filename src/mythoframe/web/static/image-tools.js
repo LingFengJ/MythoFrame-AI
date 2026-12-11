@@ -2,7 +2,7 @@
 (() => {
   const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const terminal = new Set(['succeeded','failed','cancelled','interrupted']);
-  const names = {sdxl_draft:'SDXL 动漫概念图',sdxl_style:'SDXL 动漫风格化',fibo_edit:'FIBO 指令修图'};
+  const names = {sdxl_draft:'SDXL 动漫概念图',sdxl_style:'SDXL 动漫风格化',fibo_edit:'FIBO 指令修图',birefnet_mask:'BiRefNet 前景遮罩',h3_image:'H3 Image（已停用）'};
   const states = {queued:'排队中',running:'正在本机生成',succeeded:'候选已保存',failed:'未完成',cancelled:'已停止',interrupted:'已中断'};
   let episode, helpers, slug = '', sourceFile = null, sourceURL = '', drawing = false, lastPoint = null, hasMask = false, busy = false;
   let maskCanvas = document.createElement('canvas');
@@ -65,13 +65,21 @@
   }
   function updateMode(){
     const mode=field('mode').value;
+    const isMatte=mode==='birefnet_mask';
     field('prompt').placeholder=mode==='fibo_edit'?'例如：只将白衣袖口改成深绿色，保持人物脸、动作、衣服其他部分和背景不变。':mode==='sdxl_draft'?'1boy, adult man, black hair, white hanfu, serious expression, upper body, anime screencap, cinematic lighting':'anime screencap, cel shading, clean lineart, cinematic lighting';
     panel().querySelector('[data-mode-help]').textContent=mode==='sdxl_draft'?'从简短英文标签生成动漫概念图。没有身份参考绑定，不自动用于连续剧人物。':mode==='sdxl_style'?'以原图构图为底，低强度转动漫风格；仍可能改变脸或服装，请先比较。建议简短英文描述。':'描述要改的内容。可在原图上涂抹修复范围；黑色未涂区域取回原图。未涂抹则是整图编辑。';
     panel().querySelector('[data-brush-controls]').hidden=mode!=='fibo_edit';
+    field('prompt').required=!isMatte;
+    field('prompt').closest('label').hidden=isMatte;
+    field('seed').closest('label').hidden=isMatte;
     field('denoise').closest('label').hidden=mode!=='sdxl_style';
     const status=episode.image_tools?.status||{},active=(episode.image_tools?.jobs||[]).some(j=>!terminal.has(j.state));
     const action=panel().querySelector('[data-tool-generate]');
-    action.disabled=busy||active||!(mode==='fibo_edit'?status.fibo_ready:status.sdxl_ready);
+    action.disabled=busy||active||!(isMatte?status.birefnet_ready:mode==='fibo_edit'?status.fibo_ready:status.sdxl_ready);
+    action.textContent=isMatte?'提取前景遮罩':'生成候选图 · 原图不变';
+    if(isMatte)panel().querySelector('[data-mode-help]').textContent=status.birefnet_ready
+      ?'上传原图即可，不用写提示词。输出同尺寸黑白 PNG：白色为前景，可下载后在 FIBO 中作为修改区域。请检查头发和道具边缘。'
+      :'当前运行库还未启用 BiRefNet。需要已验证的 ComfyUI 0.48 和本地权重。';
     panel().querySelector('[data-tool-availability]').textContent=status.runtime_ready?'实验工具：先生成候选、再比较和采用。不会自动覆盖原图。':'本机图像工具正在准备，尚未启用；不会临时下载模型或调用图像 API。';
   }
   async function submit(event){
@@ -96,9 +104,10 @@
     if(host.dataset.key===key)return;host.dataset.key=key;
     const tasks=episode.manual_images?.enabled?episode.manual_images.tasks.filter(t=>t.ready_for_upload):[];
     host.innerHTML=jobs.map(job=>{
+      const mask=job.mode==='birefnet_mask';
       const path=job.output?.image?.path;
       const url=path?helpers.fileURL(path):'';
-      const label=episode.manual_images?.tasks.some(t=>t.image?.generation?.job_id===job.id)?'已采用到分镜':'候选 · 尚未采用';
+      const label=mask?'白色前景遮罩':episode.manual_images?.tasks.some(t=>t.image?.generation?.job_id===job.id)?'已采用到分镜':'候选 · 尚未采用';
       return `<article class="image-tool-result">
         <div class="section-top"><h3>${escapeHTML(names[job.mode]||job.mode)}</h3><span>${escapeHTML(states[job.state]||job.state)}</span></div>
         ${job.error?`<p role="alert">${escapeHTML(job.error)}</p>`:''}
@@ -106,14 +115,16 @@
         ${url?`<div class="image-tool-compare">
           ${job.source?.path?`<figure><img src="${helpers.fileURL(job.source.path)}" alt="未修改的原图"><figcaption>原图 · 保留</figcaption></figure>`:''}
           <figure><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${label}"></a><figcaption>${label}</figcaption></figure></div>
-          <a href="${url}" download>下载候选原图</a>
-          ${tasks.length?`<div class="image-tool-adopt"><label>用于哪个图片任务<select data-tool-target="${escapeHTML(job.id)}">${tasks.map(t=>`<option value="${escapeHTML(t.id)}">${escapeHTML(t.label)}</option>`).join('')}</select></label><button type="button" data-tool-adopt="${escapeHTML(job.id)}" class="quiet">采用到该图片任务</button></div>`:'<p class="caption">若要替换分镜，先在上方启用图片上传任务。</p>'}`:''}
+          <a href="${url}" download>${mask?'下载遮罩 PNG':'下载候选原图'}</a>
+          ${mask?'':tasks.length?`<div class="image-tool-adopt"><label>用于哪个图片任务<select data-tool-target="${escapeHTML(job.id)}">${tasks.map(t=>`<option value="${escapeHTML(t.id)}">${escapeHTML(t.label)}</option>`).join('')}</select></label><button type="button" data-tool-adopt="${escapeHTML(job.id)}" class="quiet">采用到该图片任务</button></div>`:'<p class="caption">若要替换分镜，先在上方启用图片上传任务。</p>'}`:''}
         </article>`;
     }).join('')||'<p class="caption">还没有候选图。生成结果会保留在本机，刷新后仍能查看。</p>';
   }
   function initialize(){
     panel().innerHTML=`<h2>本机动漫出图与修图</h2><p class="caption" data-tool-availability></p><form class="image-tool-form"><label>这次要做什么<select name="mode"><option value="sdxl_style">把原图转为动漫风格 · SDXL</option><option value="fibo_edit">按指令改图／局部编辑 · FIBO</option><option value="sdxl_draft">从文字画动漫概念图 · SDXL</option></select></label><p class="caption" data-mode-help></p><label>原图<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label><div data-mask-editor hidden><div class="image-tool-canvas"><img data-source-preview alt="待编辑的原图"><canvas aria-label="用鼠标或触摸涂抹要修复的区域"></canvas></div><div data-brush-controls><label>修复笔刷大小<input name="brush" type="range" min="5" max="150" value="35"></label><button type="button" data-clear-mask class="quiet">清除涂抹</button><p class="caption">拖动涂出要修的部位。未涂抹部分将与原图合成保留；范围边缘仍需要检查。</p></div></div><label>绘图描述／修改内容<textarea name="prompt" rows="4" required maxlength="10000" placeholder="例如：只修复人物右手，使五根手指自然握住剑柄；保持脸、衣服、背景和站位不变。"></textarea></label><div class="two-col"><label>风格化强度<input name="denoise" type="number" min="0.1" max="0.6" step="0.05" value="0.3"></label><label>固定种子<input name="seed" type="number" min="0" max="2147483647" value="20261107"></label></div><button data-tool-generate type="submit" class="primary">生成候选图 · 原图不变</button><p data-tool-message role="status" aria-live="polite"></p></form><div data-tool-results></div>`;
     panel().querySelector('form').onsubmit=submit;
+    const matteOption=new Option('提取前景遮罩 · BiRefNet','birefnet_mask');
+    field('mode').add(matteOption);
     const presets=document.createElement('div');presets.className='image-tool-presets';
     presets.innerHTML='<label>从现有图片任务开始<select data-tool-preset aria-label="选择现有角色或分镜"></select></label><button type="button" data-load-preset class="quiet">载入原图／英文分镜描述</button><p class="caption">SDXL 可使用计划中已有的英文描述；修图模式仍请写清要修改的细节。首次调用需要校验模型并启动引擎，准备期间不会占满 GPU。</p>';
     panel().querySelector('form').before(presets);
@@ -123,7 +134,7 @@
       if(!task)return;
       try{
         if(task.image?.path){const response=await fetch(helpers.fileURL(task.image.path));if(!response.ok)throw new Error('原图读取失败，请刷新。');const blob=await response.blob();if(slug!==capturedSlug)return;await setSource(new File([blob],task.image.path.split('/').pop(),{type:blob.type||'image/png'}));}
-        else if(field('mode').value==='fibo_edit')throw new Error('这个图片任务还没有原图，请先生成或上传原图。不会套用上一任务的图片。');
+        else if(['fibo_edit','birefnet_mask'].includes(field('mode').value))throw new Error('这个图片任务还没有原图，请先生成或上传原图。不会套用上一任务的图片。');
         else clearSourceImage();
         if(slug!==capturedSlug)return;
         if(field('mode').value.startsWith('sdxl')){

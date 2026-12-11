@@ -24,12 +24,14 @@ from mythoframe.storage import atomic_copy_file, atomic_write_text, project_lock
 
 SDXL = "animagine-xl-4.0-opt.safetensors"
 FIBO = "fibo2_edit_turbo_int8_convrot.safetensors"
+BIREFNET = "birefnet_v2_lite_dis5k_bf16.safetensors"
 MODEL_INFO = {
     SDXL: ("checkpoints", 6938350040, "6327eca98bfb6538dd7a4edce22484a1bbc57a8cff6b11d075d40da1afb847ac"),
     FIBO: ("diffusion_models", 8408562474, "1f6fa7c499191f405467123f655f11762661eaa5bd479d1da8f161398ef72c3b"),
+    BIREFNET: ("background_removal", 70840762, "a48ac78f2032585406560961102e9a217d424c80649ebc737a42d5c09dbc212a"),
 }
-MODELS = {"sdxl_draft": SDXL, "sdxl_style": SDXL, "fibo_edit": FIBO}
-READY_KEYS = {SDXL: "sdxl_ready", FIBO: "fibo_ready"}
+MODELS = {"sdxl_draft": SDXL, "sdxl_style": SDXL, "fibo_edit": FIBO, "birefnet_mask": BIREFNET}
+READY_KEYS = {SDXL: "sdxl_ready", FIBO: "fibo_ready", BIREFNET: "birefnet_ready"}
 MODES = MODELS.keys()
 KIND = "local:image_tool"
 _VERIFIED: set[tuple] = set()
@@ -67,7 +69,8 @@ def digest(path: Path) -> str:
 
 def model_path(root: Path, name: str) -> Path:
     kind, _, _ = MODEL_INFO[name]
-    return confined_workspace_path(root, ".tools", "community-upgrade-20261107", "models", kind, name)
+    store = "platform-upgrade-20261210" if name == BIREFNET else "community-upgrade-20261107"
+    return confined_workspace_path(root, ".tools", store, "models", kind, name)
 
 
 def tool_status(root: Path) -> dict:
@@ -77,6 +80,7 @@ def tool_status(root: Path) -> dict:
         path = model_path(root, name)
         return path.is_file() and not path.with_name(path.name + ".aria2").exists() and path.stat().st_size == MODEL_INFO[name][1]
     return {"sdxl_ready": present(SDXL) and modern, "fibo_ready": present(FIBO) and modern,
+            "birefnet_ready": profile == "comfy048_local" and present(BIREFNET),
             "runtime_ready": modern, "experimental": True,
             "message": "本机图像工具；结果先保存为候选，不会覆盖现有分镜。"}
 
@@ -158,6 +162,18 @@ def fibo_graph(prompt: str, *, image: str, width: int, height: int, seed: int,
     return nodes
 
 
+def birefnet_graph(*, image: str, prefix: str) -> dict:
+    if not image:
+        raise ValueError("提取前景遮罩需要原图。")
+    return {
+        "1": {"class_type": "LoadImage", "inputs": {"image": image}},
+        "2": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": BIREFNET}},
+        "3": {"class_type": "RemoveBackground", "inputs": {"bg_removal_model": ["2", 0], "image": ["1", 0], "resolution": 1024}},
+        "4": {"class_type": "MaskToImage", "inputs": {"mask": ["3", 0]}},
+        "9": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": prefix}},
+    }
+
+
 def _stage(root: Path, project: Path, upload: dict, role: str) -> dict:
     from mythoframe.uploads import stage_upload
     if not isinstance(upload, dict):
@@ -194,7 +210,9 @@ def enqueue_image_tool(root: Path, slug: str, body: dict) -> dict:
     if mode not in MODES:
         raise ValueError("请选择一个本机图像工具。")
     prompt = str(body.get("prompt") or "").strip()
-    if not prompt or len(prompt) > (2000 if mode.startswith("sdxl") else 10000):
+    if mode == "birefnet_mask":
+        prompt = ""
+    elif not prompt or len(prompt) > (2000 if mode.startswith("sdxl") else 10000):
         raise ValueError("请填写有效的绘图／修改指令。SDXL 建议使用简短英文标签。")
     if not tool_status(root)[READY_KEYS[MODELS[mode]]]:
         raise ValueError("所选本机图像工具尚未安装或启用。")
@@ -219,6 +237,8 @@ def enqueue_image_tool(root: Path, slug: str, body: dict) -> dict:
             raise ValueError("种子或风格化强度无效。") from exc
         if not 0 <= seed < 2**63 or not 0.1 <= denoise <= 0.6:
             raise ValueError("种子或风格化强度超出范围。")
+        if mode == "birefnet_mask":
+            seed, denoise = 0, 0.3
         payload = dict(mode=mode, prompt=prompt, image=source, mask=mask, seed=seed, denoise=denoise,
                        plan_sha256=plan_digest(project))
         key = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -255,6 +275,8 @@ def run_image_tool(root: Path, project: Path, job: Job, *, cancelled=None) -> di
         raise ValueError("计划已经改变；请基于当前分镜创建新的修图任务。")
     mode = data["mode"]
     require_model(root, MODELS[mode])
+    if mode == "birefnet_mask" and comfy_profile(root) != "comfy048_local":
+        raise ValueError("所选工具需要 ComfyUI 0.48。")
     if data["mode"] == "fibo_edit":
         require_shared_image_encoder_vae(root)  # no unused FLUX diffusion-model dependency
     ensure_comfy_running(root)
@@ -267,7 +289,9 @@ def run_image_tool(root: Path, project: Path, job: Job, *, cancelled=None) -> di
     w, h = (data["image"]["width"], data["image"]["height"]) if data.get("image") else (1024, 1024)
     prefix = f"mythoframe/{project.name}/image-tools/{job.id}/attempt-{job.attempt_count}"
     kwargs = dict(width=w, height=h, seed=data["seed"], prefix=prefix, image=uploads.get("image", ""))
-    if mode == "fibo_edit":
+    if mode == "birefnet_mask":
+        graph = birefnet_graph(image=kwargs["image"], prefix=prefix)
+    elif mode == "fibo_edit":
         graph = fibo_graph(data["prompt"], **kwargs, mask=uploads.get("mask", ""))
     else:
         graph = sdxl_graph(data["prompt"], **kwargs, denoise=data["denoise"])
@@ -341,7 +365,8 @@ def run_image_tool(root: Path, project: Path, job: Job, *, cancelled=None) -> di
     atomic_copy_file(provider._download_output(remote, descriptor), path)
     if cancelled and cancelled():
         raise InterruptedError("已停止，图片文件保留但未选入分镜。")
-    message = "候选图已保存。请对比原图，确认后再用于图片任务。"
+    message = ("前景遮罩已保存（白色为前景），可下载用于修图。" if mode == "birefnet_mask"
+               else "候选图已保存。请对比原图，确认后再用于图片任务。")
     result = {"message": message, "image": {
         "path": path.relative_to(project).as_posix(), "sha256": digest(path)}, "mode": mode,
         "model": MODELS[mode], "seed": data["seed"],
@@ -358,6 +383,8 @@ def adopt_image_tool(root: Path, slug: str, body: dict) -> dict:
     job = JobStore(root).get_job(str(body.get("job_id") or ""))
     if job.project_slug != slug or job.kind != KIND or job.state != "succeeded":
         raise ValueError("只能采用当前作品中已完成的真实图片。")
+    if job.input.get("mode") == "birefnet_mask":
+        raise ValueError("前景遮罩不能作为分镜原图；请下载用于修图。")
     if plan_digest(project) != job.input["plan_sha256"]:
         raise ValueError("原计划已改变，不能直接采用旧计划的修图。")
     image = job.output.get("image") or {}

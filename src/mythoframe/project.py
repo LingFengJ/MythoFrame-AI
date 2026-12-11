@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,7 +18,9 @@ from mythoframe.schemas import (
     PROJECT_DIRS,
     PROJECT_FILES,
     SOUND_CUE_TYPES,
+    SOUND_CUE_STATUSES,
 )
+from mythoframe.storage import atomic_write_text, project_lock
 
 
 @dataclass(frozen=True)
@@ -37,24 +40,55 @@ def slugify(value: str) -> str:
 
 
 def project_dir(root: Path, slug: str) -> Path:
-    return root / "projects" / slugify(slug)
+    workspace = Path(root).resolve()
+    projects = workspace / "projects"
+    if _is_path_link_or_junction(projects):
+        raise ValueError("The workspace projects directory cannot be a symlink or junction.")
+    projects_resolved = projects.resolve()
+    try:
+        projects_resolved.relative_to(workspace)
+    except ValueError as exc:
+        raise ValueError("The workspace projects directory resolves outside the workspace.") from exc
+    project = projects / slugify(slug)
+    if _is_path_link_or_junction(project):
+        raise ValueError("A project directory cannot be a symlink or junction.")
+    if project.exists():
+        try:
+            project.resolve().relative_to(projects_resolved)
+        except ValueError as exc:
+            raise ValueError("The project directory resolves outside the workspace projects directory.") from exc
+    return project
+
+
+def _is_path_link_or_junction(path: Path) -> bool:
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    if is_junction is not None and is_junction():
+        return True
+    try:
+        facts = path.lstat()
+    except FileNotFoundError:
+        return False
+    reparse = int(getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
+    return bool(int(getattr(facts, "st_file_attributes", 0)) & reparse)
 
 
 def init_project(root: Path, spec: ProjectSpec, force: bool = False) -> list[Path]:
     path = project_dir(root, spec.slug)
     written: list[Path] = []
 
-    for relative in PROJECT_DIRS:
-        (path / relative).mkdir(parents=True, exist_ok=True)
+    with project_lock(path):
+        for relative in PROJECT_DIRS:
+            (path / relative).mkdir(parents=True, exist_ok=True)
 
-    templates = _project_templates(spec)
-    for filename, content in templates.items():
-        target = path / filename
-        if target.exists() and not force:
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8", newline="\n")
-        written.append(target)
+        templates = _project_templates(spec)
+        for filename, content in templates.items():
+            target = path / filename
+            if target.exists() and not force:
+                continue
+            atomic_write_text(target, content)
+            written.append(target)
 
     return written
 
@@ -74,7 +108,14 @@ def validate_project(path: Path) -> list[str]:
         if not target.exists():
             problems.append(f"Missing directory: {target}")
 
-    for filename in ("project_bible.json", "characters.json", "edit_plan.json", "asset_manifest.json"):
+    for filename in (
+        "project_bible.json",
+        "characters.json",
+        "edit_plan.json",
+        "asset_manifest.json",
+        "continuity_review.json",
+        "worlds.json",
+    ):
         target = path / filename
         if target.exists():
             try:
@@ -98,6 +139,10 @@ def validate_project(path: Path) -> list[str]:
 
 
 def _project_templates(spec: ProjectSpec) -> dict[str, str]:
+    # Imported lazily to keep the core project module usable while worlds.py
+    # uses media manifest helpers that themselves import ``slugify``.
+    from mythoframe.worlds import default_worlds
+
     bible = {
         "project": {
             "slug": slugify(spec.slug),
@@ -154,7 +199,7 @@ def _project_templates(spec: ProjectSpec) -> dict[str, str]:
     }
 
     asset_manifest = {
-        "version": 1,
+        "version": 2,
         "candidates": [],
     }
 
@@ -225,6 +270,7 @@ def _project_templates(spec: ProjectSpec) -> dict[str, str]:
         ),
         "edit_plan.json": _json(edit_plan),
         "asset_manifest.json": _json(asset_manifest),
+        "worlds.json": _json(default_worlds()),
     }
 
 
@@ -248,8 +294,8 @@ def _script_template(spec: ProjectSpec) -> str:
         "- Source type: to be determined\n"
         "- Rights status: to be determined\n\n"
         "## Short Structure\n\n"
-        "- Target aspect ratio: 16:9 horizontal\n"
-        "- Target runtime: 60-90 seconds\n"
+        f"- Target aspect ratio: {spec.aspect_ratio}\n"
+        f"- Target runtime: {spec.runtime}\n"
         "- Scene goal: to be determined\n"
         "- Emotional arc: to be determined\n\n"
         "## Draft Script\n\n"
@@ -332,8 +378,8 @@ def _validate_json_shape(path: Path, value: object) -> list[str]:
                     if clip.get(key) in (None, ""):
                         problems.append(f"Missing `{key}` for clip {index} in {path}")
     elif name == "asset_manifest.json":
-        if value.get("version") != 1:
-            problems.append(f"Expected `version` 1 in {path}")
+        if value.get("version") not in (1, 2):
+            problems.append(f"Expected `version` 1 or 2 in {path}")
         candidates = value.get("candidates")
         if not isinstance(candidates, list):
             problems.append(f"Expected `candidates` list in {path}")
@@ -345,6 +391,30 @@ def _validate_json_shape(path: Path, value: object) -> list[str]:
                 for key in ("candidate_id", "asset_type", "path", "status", "created_utc"):
                     if not candidate.get(key):
                         problems.append(f"Missing `{key}` for asset candidate {index} in {path}")
+    elif name == "continuity_review.json":
+        if value.get("version") != 1:
+            problems.append(f"Expected `version` 1 in {path}")
+        if value.get("sibling_selection_policy") not in (
+            "keep_generated",
+            "needs_review",
+            "rejected",
+        ):
+            problems.append(f"Invalid `sibling_selection_policy` in {path}")
+        if not isinstance(value.get("style_lock"), dict):
+            problems.append(f"Expected `style_lock` object in {path}")
+        if not isinstance(value.get("character_locks"), list):
+            problems.append(f"Expected `character_locks` list in {path}")
+        if not isinstance(value.get("shot_reviews"), list):
+            problems.append(f"Expected `shot_reviews` list in {path}")
+    elif name == "worlds.json":
+        # Optional for backward compatibility with portable bundles created
+        # before this artifact existed; strict whenever the file is present.
+        from mythoframe.worlds import validate_worlds_model
+
+        problems.extend(
+            f"Invalid worlds model in {path}: {problem}"
+            for problem in validate_worlds_model(value, project_path=path.parent)
+        )
     return problems
 
 
@@ -395,8 +465,9 @@ def _validate_csv_row(path: Path, row_number: int, row: dict[str, str]) -> list[
 
     for field in CSV_STATUS_FIELDS.get(filename, ()):
         value = row.get(field)
-        if value and value not in ARTIFACT_STATUSES:
-            allowed = ", ".join(ARTIFACT_STATUSES)
+        allowed_statuses = SOUND_CUE_STATUSES if filename == "sound_plan.csv" else ARTIFACT_STATUSES
+        if value and value not in allowed_statuses:
+            allowed = ", ".join(allowed_statuses)
             problems.append(
                 f"Invalid `{field}` in {path} row {row_number}: {value!r}; expected one of {allowed}"
             )

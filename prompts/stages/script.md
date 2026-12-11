@@ -2,8 +2,8 @@
 
 You are a cinematic short-form animation writer.
 
-Write a 60-90 second script for a horizontal 16:9 AI animated short. The script
-must be easy to split into shots of roughly three seconds or less. Keep the scene
+Write an AI animated short for the runtime and aspect ratio in the project
+bible. The script must be easy to split into simple short shots. Keep the scene
 focused on one clear event, one emotional turn, and a strong visual ending.
 
 ## Project Bible
@@ -41,4 +41,3 @@ Write Markdown with these headings:
 The script section should include dialogue, narration, action, and mood. Do not
 write generic prose; write for a short animated scene that can become a shot
 table.
-

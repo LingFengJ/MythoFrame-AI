@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import argparse
+import threading
+import webbrowser
 from pathlib import Path
 
+from mythoframe.application import (
+    create_next_stage_request,
+    create_pilot_project,
+    create_project,
+    create_stage_request,
+)
 from mythoframe.artifacts import apply_stage_output
 from mythoframe.assets import ASSET_TYPES, asset_path
 from mythoframe.bundle import pack_project, unpack_project
 from mythoframe.diagnostics import has_failures, run_doctor
 from mythoframe.guide import command_guide, provider_guide
 from mythoframe.manual_queue import (
+    RequestRecord,
     collect_response,
     create_request,
     is_ready,
@@ -25,9 +34,8 @@ from mythoframe.media import (
     set_asset_status,
 )
 from mythoframe.output_tools import inspect_stage_output, repair_stage_output
-from mythoframe.prompts import get_stage_spec, list_stage_specs, render_stage_prompt
-from mythoframe.project import ProjectSpec, init_project, project_dir, validate_project
-from mythoframe.pilot import init_pilot_project
+from mythoframe.prompts import list_stage_specs, render_stage_prompt
+from mythoframe.project import ProjectSpec, project_dir, validate_project
 from mythoframe.providers import ApiCommandProvider
 from mythoframe.provider_profiles import (
     DEFAULT_PROVIDER_PROFILE,
@@ -37,6 +45,7 @@ from mythoframe.provider_profiles import (
 from mythoframe.renderer import render_rough_cut
 from mythoframe.schemas import ARTIFACT_STATUSES, GENERATION_MODES, STAGE_NAMES
 from mythoframe.subtitles import export_subtitles
+from mythoframe.storage import atomic_write_text
 from mythoframe.timeline import export_edit_manifest, write_draft_edit_plan
 from mythoframe.workflow import (
     latest_collected_outputs,
@@ -44,6 +53,7 @@ from mythoframe.workflow import (
     pending_request_summary,
     stage_statuses,
 )
+from mythoframe.webapp import serve_local_app
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -63,6 +73,15 @@ def main(argv: list[str] | None = None) -> int:
     guide_parser.add_argument("slug", nargs="?", default="pilot-scene")
 
     subparsers.add_parser("providers", help="Print the Seedance-first provider/account guide.")
+
+    serve_parser = subparsers.add_parser("serve", help="Run the local MythoFrame dashboard.")
+    serve_parser.add_argument("--host", default="127.0.0.1")
+    serve_parser.add_argument("--port", type=int, default=8765)
+    serve_parser.add_argument(
+        "--open-browser",
+        action="store_true",
+        help="Open the local dashboard in the default browser after startup.",
+    )
 
     init_parser = subparsers.add_parser("init", help="Create a project skeleton.")
     init_parser.add_argument("slug", help="Project slug, for example pilot-scene.")
@@ -96,6 +115,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=GENERATION_MODES,
         default="manual_file",
         help="Generation mode. Defaults to manual_file.",
+    )
+    request_parser.add_argument(
+        "--provider-profile",
+        choices=provider_profile_names(),
+        default=DEFAULT_PROVIDER_PROFILE,
     )
     request_parser.add_argument("--prompt", help="Inline prompt text.")
     request_parser.add_argument("--prompt-file", help="Path to a prompt file.")
@@ -275,6 +299,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "providers":
         print(provider_guide())
         return 0
+    if args.command == "serve":
+        if args.open_browser:
+            browser_host = "127.0.0.1" if args.host in {"0.0.0.0", "::"} else args.host
+            dashboard_url = f"http://{browser_host}:{args.port}"
+            opener = threading.Timer(0.6, webbrowser.open, args=(dashboard_url,))
+            opener.daemon = True
+            opener.start()
+        serve_local_app(root, host=args.host, port=args.port)
+        return 0
     if args.command == "init":
         return _init(root, args)
     if args.command == "pilot":
@@ -342,12 +375,11 @@ def _init(root: Path, args: argparse.Namespace) -> int:
         runtime=args.runtime,
         source_type=args.source_type,
     )
-    written = init_project(root, spec, force=args.force)
-    path = project_dir(root, args.slug)
-    print(f"Project ready: {path}")
-    if written:
+    result = create_project(root, spec, force=args.force)
+    print(f"Project ready: {result.path}")
+    if result.written_files:
         print("Wrote:")
-        for target in written:
+        for target in result.written_files:
             print(f"  {target}")
     else:
         print("No template files were overwritten.")
@@ -355,10 +387,14 @@ def _init(root: Path, args: argparse.Namespace) -> int:
 
 
 def _pilot(root: Path, args: argparse.Namespace) -> int:
-    path = init_pilot_project(root, slug=args.slug, force=args.force)
-    print(f"Pilot project ready: {path}")
-    print("Next command:")
-    print(f"  mythoframe request-stage {args.slug} adaptation")
+    result = create_pilot_project(root, slug=args.slug, force=args.force)
+    print(f"Pilot project ready: {result.path}")
+    pending = next_stage(result.path)
+    if pending is None:
+        print("All planning stages are ready.")
+    else:
+        print("Next command:")
+        print(f"  mythoframe request-stage {args.slug} {pending.stage}")
     return 0
 
 
@@ -409,28 +445,6 @@ def _submit_request(
     poll_seconds: float,
     timeout_seconds: float,
 ) -> int:
-
-    if mode == "api_command":
-        request = create_request(
-            path,
-            stage,
-            prompt,
-            mode=mode,
-            metadata=metadata,
-            acceptance_checklist=acceptance_checklist,
-        )
-        output_path = path / "outputs" / stage / f"{request.request_id}.md"
-        ApiCommandProvider().generate(request.request_path, output_path)
-        generated = output_path.read_text(encoding="utf-8").strip()
-        request.response_path.write_text(
-            request.response_path.read_text(encoding="utf-8") + generated + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        collected_path = collect_response(path, request.request_id)
-        print(f"API command output: {collected_path}")
-        return 0
-
     request = create_request(
         path,
         stage,
@@ -439,6 +453,40 @@ def _submit_request(
         metadata=metadata,
         acceptance_checklist=acceptance_checklist,
     )
+    return _process_created_request(
+        path=path,
+        request=request,
+        wait=wait,
+        poll_seconds=poll_seconds,
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def _process_created_request(
+    *,
+    path: Path,
+    request: RequestRecord,
+    wait: bool,
+    poll_seconds: float,
+    timeout_seconds: float,
+) -> int:
+    if request.mode == "api_command":
+        stage = request.stage
+        output_path = path / "outputs" / stage / f"{request.request_id}.md"
+        ApiCommandProvider().generate(
+            request.request_path,
+            output_path,
+            request_id=request.request_id,
+        )
+        generated = output_path.read_text(encoding="utf-8").strip()
+        atomic_write_text(
+            request.response_path,
+            request.response_path.read_text(encoding="utf-8") + generated + "\n",
+        )
+        collected_path = collect_response(path, request.request_id)
+        print(f"API command output: {collected_path}")
+        return 0
+
     print(f"Request:  {request.request_path}")
     print(f"Response: {request.response_path}")
 
@@ -478,7 +526,7 @@ def _prompt(root: Path, args: argparse.Namespace) -> int:
         if not output.is_absolute():
             output = root / output
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(prompt, encoding="utf-8", newline="\n")
+        atomic_write_text(output, prompt)
         print(f"Wrote prompt: {output}")
     else:
         print(prompt, end="")
@@ -487,27 +535,20 @@ def _prompt(root: Path, args: argparse.Namespace) -> int:
 
 def _request_stage(root: Path, args: argparse.Namespace) -> int:
     path = project_dir(root, args.slug)
-    spec = get_stage_spec(args.stage)
-    prompt = render_stage_prompt(
+    request = create_stage_request(
         root,
-        path,
+        args.slug,
         args.stage,
-        source_file=Path(args.source_file) if args.source_file else None,
-    )
-    metadata = _request_metadata(args, stage=args.stage, provider_profile=args.provider_profile)
-    metadata["expected_artifacts"] = ", ".join(spec.output_artifacts)
-    metadata["expected_format"] = spec.expected_format
-    metadata["stage_title"] = spec.title
-    metadata["paste_target"] = "matching .response.md below <!-- MODEL_OUTPUT_BELOW -->"
-    metadata["review_required"] = "true"
-    metadata["cost_policy"] = "manual_file/codex_web by default; api_command only when explicitly configured"
-    return _submit_request(
-        path=path,
-        stage=args.stage,
-        prompt=prompt,
         mode=args.mode,
-        metadata=metadata,
-        acceptance_checklist=list(spec.acceptance_checklist),
+        provider_profile=args.provider_profile,
+        source_file=Path(args.source_file) if args.source_file else None,
+        target_site=args.target_site or "",
+        target_model=args.target_model or "",
+        operator_notes=args.operator_notes or "",
+    )
+    return _process_created_request(
+        path=path,
+        request=request,
         wait=args.wait,
         poll_seconds=args.poll_seconds,
         timeout_seconds=args.timeout_seconds,
@@ -724,31 +765,22 @@ def _render_rough_cut(root: Path, args: argparse.Namespace) -> int:
 
 def _next(root: Path, args: argparse.Namespace) -> int:
     path = project_dir(root, args.slug)
-    status = next_stage(path)
-    if status is None:
+    request = create_next_stage_request(
+        root,
+        args.slug,
+        mode=args.mode,
+        provider_profile=args.provider_profile,
+        source_file=Path(args.source_file) if args.source_file else None,
+        target_site=args.target_site or "",
+        target_model=args.target_model or "",
+        operator_notes=args.operator_notes or "",
+    )
+    if request is None:
         print("All current stages look ready for review.")
         return 0
-    spec = get_stage_spec(status.stage)
-    prompt = render_stage_prompt(
-        root,
-        path,
-        status.stage,
-        source_file=Path(args.source_file) if args.source_file else None,
-    )
-    metadata = _request_metadata(args)
-    metadata["expected_artifacts"] = ", ".join(spec.output_artifacts)
-    metadata["expected_format"] = spec.expected_format
-    metadata["stage_title"] = spec.title
-    metadata["paste_target"] = "matching .response.md below <!-- MODEL_OUTPUT_BELOW -->"
-    metadata["review_required"] = "true"
-    metadata["cost_policy"] = "manual_file/codex_web by default; api_command only when explicitly configured"
-    return _submit_request(
+    return _process_created_request(
         path=path,
-        stage=status.stage,
-        prompt=prompt,
-        mode=args.mode,
-        metadata=metadata,
-        acceptance_checklist=list(spec.acceptance_checklist),
+        request=request,
         wait=False,
         poll_seconds=10.0,
         timeout_seconds=0.0,

@@ -8,6 +8,7 @@ from pathlib import Path
 from mythoframe.artifacts import STAGE_TARGETS, _extract_stage_artifacts, latest_output
 from mythoframe.project import validate_project
 from mythoframe.schemas import STAGE_NAMES
+from mythoframe.storage import atomic_write_text, project_locked
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ def inspect_stage_output(
     )
 
 
+@project_locked
 def repair_stage_output(
     project_path: Path,
     stage: str,
@@ -65,7 +67,7 @@ def repair_stage_output(
     for filename, content in artifacts.items():
         language = "json" if filename.endswith(".json") else "csv" if filename.endswith(".csv") else "markdown"
         blocks.append(f"## {filename}\n\n```{language}\n{content.strip()}\n```")
-    repaired.write_text("\n\n".join(blocks).strip() + "\n", encoding="utf-8", newline="\n")
+    atomic_write_text(repaired, "\n\n".join(blocks).strip() + "\n")
     return repaired
 
 

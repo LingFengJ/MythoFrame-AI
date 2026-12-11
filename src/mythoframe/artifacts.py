@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import json
 import re
-import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from io import StringIO
@@ -13,6 +12,14 @@ from pathlib import Path
 
 from mythoframe.project import validate_project
 from mythoframe.schemas import CSV_REQUIRED_HEADERS, STAGE_NAMES
+from mythoframe.storage import (
+    assert_project_revision,
+    atomic_copy_file,
+    atomic_write_text,
+    project_lock,
+    project_revision,
+    project_locked,
+)
 
 
 @dataclass(frozen=True)
@@ -20,6 +27,13 @@ class ApplyResult:
     output_path: Path
     written_files: tuple[Path, ...]
     backup_dir: Path | None
+
+
+@dataclass(frozen=True)
+class RestoreResult:
+    backup_id: str
+    written_files: tuple[Path, ...]
+    revision: str
 
 
 STAGE_TARGETS = {
@@ -42,6 +56,7 @@ def latest_output(project_path: Path, stage: str) -> Path:
     return candidates[-1]
 
 
+@project_locked
 def apply_stage_output(
     project_path: Path,
     stage: str,
@@ -63,7 +78,7 @@ def apply_stage_output(
 
     try:
         for filename, content in artifacts.items():
-            (project_path / filename).write_text(content, encoding="utf-8", newline="\n")
+            atomic_write_text(project_path / filename, content)
 
         problems = validate_project(project_path)
         if problems and not keep_invalid:
@@ -76,6 +91,50 @@ def apply_stage_output(
         raise
 
     return ApplyResult(output_path=source, written_files=written, backup_dir=backup_dir)
+
+
+def list_applied_backups(project_path: Path) -> list[dict[str, object]]:
+    root = project_path / "outputs" / "applied_backups"
+    if not root.exists():
+        return []
+    payloads: list[dict[str, object]] = []
+    for path in sorted((item for item in root.iterdir() if item.is_dir()), reverse=True):
+        files = sorted(
+            item.relative_to(path).as_posix() for item in path.rglob("*") if item.is_file()
+        )
+        payloads.append({"backup_id": path.name, "files": files})
+    return payloads
+
+
+def restore_applied_backup(
+    project_path: Path,
+    backup_id: str,
+    *,
+    expected_revision: str | None,
+) -> RestoreResult:
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", backup_id):
+        raise ValueError("Invalid backup id.")
+    with project_lock(project_path):
+        assert_project_revision(project_path, expected_revision)
+        backup = project_path / "outputs" / "applied_backups" / backup_id
+        if not backup.is_dir():
+            raise FileNotFoundError(f"Unknown applied backup: {backup_id}")
+        sources = [source for source in backup.rglob("*") if source.is_file()]
+        filenames = [source.relative_to(backup).as_posix() for source in sources]
+        rollback = _backup_targets(project_path, filenames)
+        written: list[Path] = []
+        try:
+            for source in sources:
+                target = project_path / source.relative_to(backup)
+                atomic_copy_file(source, target)
+                written.append(target)
+            problems = validate_project(project_path)
+            if problems:
+                raise ValueError("Restored backup does not validate: " + "; ".join(problems))
+        except Exception:
+            _restore_backup(project_path, rollback)
+            raise
+        return RestoreResult(backup_id, tuple(written), project_revision(project_path))
 
 
 def _extract_stage_artifacts(stage: str, text: str) -> dict[str, str]:
@@ -197,7 +256,7 @@ def _backup_targets(project_path: Path, filenames: object) -> Path | None:
             continue
         target = backup_dir / filename
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+        atomic_copy_file(source, target)
         copied = True
     return backup_dir if copied else None
 
@@ -209,4 +268,4 @@ def _restore_backup(project_path: Path, backup_dir: Path | None) -> None:
         if source.is_file():
             target = project_path / source.relative_to(backup_dir)
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+            atomic_copy_file(source, target)

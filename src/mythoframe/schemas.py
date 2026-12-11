@@ -14,6 +14,12 @@ ARTIFACT_STATUSES = (
     "rejected",
 )
 
+SOUND_CUE_STATUSES = ARTIFACT_STATUSES + (
+    "optional",
+    "omitted_optional",
+    "not_applicable",
+)
+
 SOUND_CUE_TYPES = ("music", "ambience", "sfx", "mix_note")
 
 STAGE_NAMES = (

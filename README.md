@@ -3,6 +3,10 @@
 MythoFrame AI is an AI-assisted production workflow for turning stories, novels,
 manga scripts, and original ideas into cinematic animated shorts.
 
+To start the local dashboard from a fresh checkout, see the
+[local studio setup](docs/local-studio.md). Models are optional for opening
+the dashboard and are installed separately for local generation.
+
 The first target is horizontal video content, roughly 60-90 seconds per short.
 The source material, visual style, and publishing plan will be selected per
 project once a book, manga, script, or original premise is chosen.

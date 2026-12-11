@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>MythoFrame Studio</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#studio-main">Skip to production workspace</a>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Studio navigation">
+        <div class="brand">
+          <div class="brand-mark">M</div>
+          <div><strong>MythoFrame</strong><span>Local studio</span></div>
+        </div>
+
+        <nav aria-label="Production screens">
+          <button class="nav-item active" data-view="overview"><span>&#9671;</span>Overview</button>
+          <button class="nav-item" data-view="story"><span>&#9776;</span>Story</button>
+          <button class="nav-item" data-view="cast"><span>&#9678;</span>Cast &amp; Worlds</button>
+          <button class="nav-item" data-view="shots"><span>&#9638;</span>Shots</button>
+          <button class="nav-item" data-view="generate"><span>&#9889;</span>Generate</button>
+          <button class="nav-item" data-view="tasks"><span>&#9716;</span>Tasks</button>
+          <button class="nav-item" data-view="edit"><span>&#9655;</span>Edit &amp; Export</button>
+          <button class="nav-item" data-view="review"><span>&#10003;</span>Review</button>
+          <button class="nav-item" data-view="settings"><span>&#9881;</span>Settings &amp; Doctor</button>
+        </nav>
+
+        <div class="project-nav">
+          <div class="section-label">Projects</div>
+          <div id="project-list" class="project-list"></div>
+        </div>
+
+        <div class="sidebar-footer">
+          <span class="status-dot"></span>
+          <div><strong>Runs on this machine</strong><span>No cloud backend</span></div>
+        </div>
+      </aside>
+
+      <main id="studio-main" tabindex="-1">
+        <header class="topbar">
+          <div>
+            <div class="eyebrow">Production workspace</div>
+            <h1 id="page-title">MythoFrame Studio</h1>
+          </div>
+          <div class="topbar-actions">
+            <button id="local-studio-button" class="button primary">New local movie</button>
+            <button id="refresh-button" class="button secondary">Refresh</button>
+            <button id="pack-project-button" class="button secondary" disabled>Pack project</button>
+            <button id="import-bundle-button" class="button secondary">Import bundle</button>
+            <button id="demo-button" class="button secondary">Offline demo</button>
+            <button id="medium-button" class="button secondary">40s rehearsal</button>
+            <button id="long-button" class="button secondary">72s rehearsal</button>
+            <button id="new-project-button" class="button secondary">Empty project</button>
+          </div>
+          <span id="loading-indicator" class="loading-indicator" role="status" aria-live="polite" hidden>Working locally…</span>
+        </header>
+
+        <div id="notice" class="notice" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
+        <section id="empty-state" class="empty-state" hidden>
+          <div class="empty-visual"><span>&#10022;</span></div>
+          <div class="eyebrow">Your first production</div>
+          <h2>Turn a story into a sequence of reviewable shots.</h2>
+          <p>Start with the offline two-shot demo, the five-shot pilot, or an account-free 40/72-second planning rehearsal.</p>
+          <div class="empty-actions">
+            <button id="create-demo-button" class="button primary">Run the 2-shot offline demo</button>
+            <button id="create-pilot-button" class="button secondary">Create &ldquo;The Last Lantern&rdquo; pilot</button>
+            <button id="create-medium-button" class="button secondary">Create 40-second medium fixture</button>
+            <button id="create-long-button" class="button secondary">Create 72-second long fixture</button>
+          </div>
+        </section>
+
+        <section id="dashboard" hidden>
+          <div class="screen" data-screen="overview">
+          <div class="hero-grid">
+            <article class="hero-card">
+              <div>
+                <div class="eyebrow">Active production</div>
+                <h2 id="project-title"></h2>
+                <p id="project-meta"></p>
+              </div>
+              <div class="hero-actions">
+                <button id="next-request-button" class="button primary">Create next request</button>
+                <select id="request-mode" aria-label="Request mode">
+                  <option value="manual_file">Manual file</option>
+                  <option value="codex_web">Codex web</option>
+                </select>
+              </div>
+            </article>
+            <article class="readiness-card">
+              <div class="ring" id="progress-ring"><span id="progress-value">0%</span></div>
+              <div><strong>Planning readiness</strong><span id="progress-label"></span></div>
+            </article>
+          </div>
+
+          <div class="stats" id="stats"></div>
+
+          <section class="panel stage-panel">
+            <div class="panel-heading">
+              <div><div class="eyebrow">Pipeline</div><h3>Production stages</h3></div>
+              <span id="next-stage-label" class="pill"></span>
+            </div>
+            <div id="stage-grid" class="stage-grid"></div>
+          </section>
+
+          <div class="content-grid">
+            <section class="panel">
+              <div class="panel-heading">
+                <div><div class="eyebrow">Operator handoff</div><h3>Pending requests</h3></div>
+                <span id="request-count" class="count-badge"></span>
+              </div>
+              <div id="request-list" class="item-list"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div><div class="eyebrow">Media library</div><h3>Recent candidates</h3></div>
+                <span id="asset-count" class="count-badge"></span>
+              </div>
+              <div id="asset-list" class="asset-grid"></div>
+            </section>
+          </div>
+
+          <section id="validation-panel" class="panel validation-panel"></section>
+          </div>
+
+          <section class="screen panel planning-panel" data-screen="story" hidden>
+            <div class="panel-heading screen-heading">
+              <div><div class="eyebrow">Canonical planning</div><h2>Story</h2><p>Edit source rights, creative direction, adaptation, and script with revision protection.</p></div>
+              <div class="screen-actions contextual-handoff">
+                <select data-context-stage aria-label="Story planning stage"><option value="adaptation">Adaptation</option><option value="script">Script</option></select>
+                <button class="button secondary" data-context-action="preview">Preview prompt</button>
+                <button class="button secondary" data-context-action="queue">Queue manual</button>
+                <button id="story-save-button" class="button primary">Save story</button>
+              </div>
+            </div>
+            <form id="story-form" class="editor-form">
+              <div class="editor-grid three">
+                <label>Project title<input name="title" required /></label>
+                <label>Aspect ratio<select name="aspect_ratio"><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
+                <label>Target runtime<input name="runtime" required /></label>
+                <label>Source type<input name="source_type" /></label>
+                <label>Project status<input name="status" /></label>
+                <label>Language<input name="language" /></label>
+                <label>Visual style<input name="visual_style" /></label>
+                <label>Tone<input name="tone" /></label>
+                <label>Creative rights summary<input name="rights_status" required aria-describedby="creative-rights-help" /><small id="creative-rights-help" class="field-help">Short project-level summary, such as “private test; source permission not verified.” This field never clears the upload gate by itself.</small></label>
+              </div>
+              <div class="subheading"><div><div class="eyebrow">Provenance</div><h3>Source and rights</h3></div></div>
+              <div class="editor-grid three">
+                <label>Source title<input name="source_title" /></label>
+                <label>Creator<input name="source_creator" /></label>
+                <label>Source/adaptation rights basis<select name="source_rights_status" required aria-describedby="source-rights-help"><option value="unknown">Unknown / not cleared</option><option value="unverified_private_rehearsal_only">Unverified private rehearsal only</option><option value="owned">Owned</option><option value="original">Original material</option><option value="original_project_test_material">Original project test material</option><option value="licensed">Licensed</option><option value="licensed_for_intended_use">Licensed for intended use</option><option value="public_domain">Public domain</option><option value="explicit_permission">Explicit permission</option><option value="authorized">Otherwise authorized</option></select><small id="source-rights-help" class="field-help">This exact status is the upload gate. A cleared choice also requires concrete evidence in the next field; Creative rights summary never clears it.</small></label>
+                <label>License / permission evidence<input name="source_license" aria-describedby="source-license-help" placeholder="License name, permission record, or ownership note" /><small id="source-license-help" class="field-help">Record the concrete license or permission evidence. Do not paste passwords, cookies, or API keys.</small></label>
+                <label>Reference URL<input name="source_reference_url" type="url" /></label>
+                <label>Rights notes<input name="source_notes" /></label>
+              </div>
+              <label>Source brief<textarea name="source_brief" rows="12"></textarea></label>
+              <label>Adaptation<textarea name="adaptation" rows="12"></textarea></label>
+              <label>Script<textarea name="script" rows="16"></textarea></label>
+            </form>
+            <div class="subheading"><div><div class="eyebrow">Recovery</div><h3>Edit history</h3></div></div>
+            <div id="history-list" class="history-list"></div>
+          </section>
+
+          <section class="screen panel planning-panel" data-screen="cast" hidden>
+            <div class="panel-heading screen-heading">
+              <div><div class="eyebrow">Continuity</div><h2>Cast &amp; Worlds</h2><p>Keep identity, wardrobe, references, and per-shot consistency explicit.</p></div>
+              <div class="screen-actions contextual-handoff"><select data-context-stage aria-label="Cast planning stage"><option value="characters">Characters</option></select><button class="button secondary" data-context-action="preview">Preview prompt</button><button class="button secondary" data-context-action="queue">Queue manual</button><button id="reference-import-button" class="button secondary">Import reference</button><button id="character-add-button" class="button secondary">Add character</button><button id="characters-save-button" class="button primary">Save cast</button></div>
+            </div>
+            <label>Global consistency rules<textarea id="consistency-rules" rows="4" placeholder="One rule per line"></textarea></label>
+            <div class="subheading"><div><div class="eyebrow">Reference lifecycle</div><h3>Style lock &amp; candidate policy</h3></div></div>
+            <div class="continuity-toolbar"><label>When selecting a candidate<select id="sibling-policy"><option value="keep_generated">Keep siblings generated</option><option value="needs_review">Mark siblings needs review</option><option value="rejected">Reject siblings</option></select></label><button id="sibling-policy-save" class="button secondary">Save policy</button></div>
+            <form id="style-lock-form" class="continuity-lock-card">
+              <div class="editor-card-heading"><div><strong>Project style references</strong><span id="style-lock-state" class="tag"></span></div><div class="screen-actions"><button id="style-lock-unlock" class="button secondary" type="button">Unlock</button><button class="button primary" type="submit">Save &amp; lock</button></div></div>
+              <div class="editor-grid two"><label>Reference candidate IDs<input name="reference_candidate_ids" placeholder="style-ref-v1, palette-ref-v1" /></label><label>Reference asset paths<input name="reference_assets" placeholder="assets/references/style_ref_v001.png" /></label></div>
+              <div class="editor-grid two"><label>Positive style lock<textarea name="positive_prompt" rows="3"></textarea></label><label>Negative style lock<textarea name="negative_prompt" rows="3"></textarea></label></div>
+              <label>Lifecycle notes<textarea name="notes" rows="2"></textarea></label>
+            </form>
+            <div id="reference-gallery" class="reference-gallery"></div>
+            <div class="subheading"><div><div class="eyebrow">Identity anchors</div><h3>Characters</h3></div></div>
+            <div id="character-editor" class="character-editor"></div>
+            <div class="subheading"><div><div class="eyebrow">Environment continuity</div><h3>Locations, scenes &amp; props</h3></div><div class="screen-actions"><button id="world-location-add" class="button secondary">Add location</button><button id="world-scene-add" class="button secondary">Add scene</button><button id="world-prop-add" class="button secondary">Add prop</button><button id="worlds-save-button" class="button primary">Save worlds</button></div></div>
+            <label>World continuity rules<textarea id="world-continuity-rules" rows="3" placeholder="One rule per line"></textarea></label>
+            <div class="world-editor-grid">
+              <section><div class="eyebrow">Locations</div><div id="location-editor" class="character-editor"></div></section>
+              <section><div class="eyebrow">Scenes</div><div id="scene-editor" class="character-editor"></div></section>
+              <section><div class="eyebrow">Props</div><div id="prop-editor" class="character-editor"></div></section>
+            </div>
+          </section>
+
+          <section class="screen panel shots-panel" data-screen="shots" hidden>
+            <div class="panel-heading screen-heading">
+              <div><div class="eyebrow">Visual production</div><h2>Shots</h2><p>Generate, compare, and select each frame and playable clip.</p></div>
+              <div class="screen-actions">
+                <span class="contextual-handoff"><select data-context-stage aria-label="Shot planning stage"><option value="shot_table">Shot table</option><option value="image_prompts">Image prompts</option><option value="video_prompts">Video prompts</option><option value="sound_plan">Sound plan</option><option value="edit_plan">Edit plan</option></select><button class="button secondary" data-context-action="preview">Preview prompt</button><button class="button secondary" data-context-action="queue">Queue manual</button></span>
+                <button id="fixture-video-button" class="button secondary">Create video tasks</button>
+                <button id="import-media-button" class="button secondary">Import media</button>
+                <button id="fixture-render-button" class="button primary">Render rough cut</button>
+              </div>
+            </div>
+            <details class="structured-editor">
+              <summary>Edit canonical shot table</summary>
+              <div class="structured-editor-body">
+                <div class="screen-actions"><button id="shot-add-button" class="button secondary">Add shot</button><button id="shots-save-button" class="button primary">Save shot table</button></div>
+                <div id="shot-editor" class="shot-editor"></div>
+              </div>
+            </details>
+            <div class="filter-toolbar" aria-label="Shot filters">
+              <label>Find shots<input id="shot-search" type="search" placeholder="Shot number, description, prompt" /></label>
+              <label>Show<select id="shot-filter"><option value="all">All shots</option><option value="needs_media">Needs selected media</option><option value="blocked">Review blocked</option><option value="ready">Production ready</option><option value="failed">Has failed task</option></select></label>
+              <span id="shot-filter-summary" class="pill"></span>
+            </div>
+            <div id="shots-grid" class="shots-grid"></div>
+          </section>
+
+          <section class="screen panel generate-panel" data-screen="generate" hidden>
+            <div class="panel-heading screen-heading">
+              <div><div class="eyebrow">Local-first production</div><h2>Generate video</h2><p>MiniMax H3, FLUX 3 Image Klein, and local planning run on this machine. The manual Dreamina / 即梦 workbench remains available as a fallback.</p></div>
+              <div class="screen-actions"><button id="generate-new-local-button" class="button primary">New local movie</button><button id="generate-refresh-button" class="button secondary">Refresh</button></div>
+            </div>
+            <section id="local-ai-generate-status" class="local-ai-status" aria-label="Local AI status"></section>
+            <section id="local-generation-actions" class="local-generation-actions" aria-live="polite"></section>
+            <div class="subheading"><div><div class="eyebrow">Manual fallback</div><h3>Dreamina / 即梦 operator workbench</h3></div></div>
+            <div id="generate-summary" class="generate-summary"></div>
+            <section id="generate-next-action" class="generate-next-action" aria-label="Next generation action"></section>
+            <div class="generate-provider-layout">
+              <section><div class="subheading"><div><div class="eyebrow">Destination</div><h3>Provider &amp; frozen settings</h3></div></div><div id="generate-provider-card"></div></section>
+              <section><div class="subheading"><div><div class="eyebrow">Collection</div><h3>Exact local inbox</h3></div></div><div id="generate-inbox-card"></div></section>
+            </div>
+            <div class="subheading"><div><div class="eyebrow">Proof-first order</div><h3>Shot operator cards</h3></div></div>
+            <div id="generate-shot-list" class="generate-shot-list"></div>
+            <div class="subheading"><div><div class="eyebrow">After the four clips</div><h3>Finish checklist</h3></div></div>
+            <div id="generate-post-list" class="generate-post-list"></div>
+          </section>
+
+          <section class="screen panel tasks-panel" data-screen="tasks" hidden>
+            <div class="panel-heading screen-heading">
+              <div><div class="eyebrow">Durable execution</div><h2>Tasks</h2><p>Every operation is persisted, leased, and safe to inspect after a restart.</p></div>
+              <div class="screen-actions"><button id="tasks-bulk-retry-button" class="button secondary">Retry safe filtered failures</button><button id="tasks-refresh-button" class="button secondary">Refresh tasks</button></div>
+            </div>
+            <div class="filter-toolbar" aria-label="Task filters">
+              <label>Queue<select id="task-filter"><option value="all">All tasks</option><option value="active">Active</option><option value="approval">Needs approval</option><option value="failed">Failed / interrupted</option><option value="completed">Completed</option><option value="archived">Archived bundle history</option></select></label>
+              <p class="field-help">Bulk retry is limited to unpaid failures with no uncertain remote submission. Paid work always returns to a fresh explicit approval path.</p>
+            </div>
+            <div id="bulk-retry-review" class="bulk-retry-review" hidden></div>
+            <div id="jobs-summary" class="job-summary"></div>
+            <div id="jobs-list" class="jobs-list"></div>
+            <div class="screen-actions">
+              <button id="tasks-load-more-button" class="button secondary" hidden>Load older tasks</button>
+            </div>
+            <div class="event-heading"><div><div class="eyebrow">Activity</div><h3>Event log</h3></div><span id="event-cursor" class="pill"></span></div>
+            <div id="events-list" class="events-list"></div>
+          </section>
+
+          <section class="screen panel edit-panel" data-screen="edit" hidden>
+            <div class="panel-heading screen-heading">
+              <div><div class="eyebrow">Local finishing</div><h2>Edit &amp; Export</h2><p>Assemble selected clips in story order, inspect release blockers, and create reproducible local deliverables.</p></div>
+              <div class="screen-actions">
+                <button id="edit-build-button" class="button secondary">Build draft edit</button>
+                <button id="edit-srt-button" class="button secondary">Export SRT</button>
+                <button id="edit-vtt-button" class="button secondary">Export VTT</button>
+                <button id="edit-manifest-button" class="button secondary">Export manifest</button>
+                <button id="edit-shot-csv-button" class="button secondary">Shot CSV</button>
+                <button id="edit-edl-button" class="button secondary">CMX EDL</button>
+                <button id="edit-asset-list-button" class="button secondary">Asset list</button>
+                <button id="edit-render-button" class="button primary">Render rough cut</button>
+              </div>
+            </div>
+            <div id="edit-summary" class="edit-summary"></div>
+            <div id="edit-blockers" class="edit-blockers"></div>
+            <section id="sequence-qa" class="sequence-qa" aria-label="Sequence quality assurance"></section>
+            <article id="edit-preview" class="edit-preview" hidden></article>
+            <details id="release-review-panel" class="structured-editor">
+              <summary>Human acceptance of the exact selected export</summary>
+              <div class="structured-editor-body">
+                <p class="field-help">This is a human attestation, not an automated quality score. First watch and listen to the complete selected export above. Acceptance is bound to that file's SHA-256 and becomes stale when the selected export changes.</p>
+                <div id="release-review-target" class="cleanup-summary"></div>
+                <div id="release-review-checks" class="editor-grid two">
+                  <label class="checkbox-label"><input type="checkbox" data-release-check="motion_quality" /> I watched the full cut and real subject/camera motion is clear, intentional, and free of frozen-image or severe warping artifacts.</label>
+                  <label class="checkbox-label"><input type="checkbox" data-release-check="character_continuity" /> Character identity, face, costume, props, and environment remain acceptably consistent across cuts.</label>
+                  <label class="checkbox-label"><input type="checkbox" data-release-check="voice_character_fit" /> Every voice sounds natural, intelligible, and appropriate for its narrator or character; mark this only after listening.</label>
+                  <label class="checkbox-label"><input type="checkbox" data-release-check="sound_design" /> Ambience, effects, and music sound natural and support the scene without robotic or distracting artifacts.</label>
+                  <label class="checkbox-label"><input type="checkbox" data-release-check="subtitle_legibility" /> Subtitles are legible, correctly timed, and match the spoken words.</label>
+                  <label class="checkbox-label"><input type="checkbox" data-release-check="mix_balance" /> Dialogue, narration, ambience, effects, and music are perceptually balanced through the full export.</label>
+                </div>
+                <div class="editor-grid two">
+                  <label>Reviewer<input id="release-reviewer" maxlength="200" placeholder="Name or operator label" /></label>
+                  <label>Review notes<input id="release-review-notes" maxlength="4000" placeholder="Playback device, issues checked, and acceptance notes" /></label>
+                </div>
+                <label class="checkbox-label"><input id="release-review-accepted" type="checkbox" /> I personally watched and listened to the exact selected export shown above and accept it as the current real-media review cut.</label>
+                <div class="screen-actions"><button id="release-review-save-button" class="button primary">Record human acceptance</button></div>
+              </div>
+            </details>
+            <div class="subheading"><div><div class="eyebrow">Picture</div><h3>Ordered clip strip</h3></div></div>
+            <div id="edit-clip-strip" class="edit-clip-strip"></div>
+            <details class="structured-editor" open>
+              <summary>Pacing &amp; transition policy</summary>
+              <div class="structured-editor-body">
+                <div class="panel-heading timing-heading"><p class="field-help">Set the intended duration and native-audio choice for every shot. MythoFrame currently renders deterministic straight cuts only; unsupported transitions are blocked rather than silently ignored.</p><button id="edit-timing-save-button" class="button primary">Save pacing</button></div>
+                <div id="edit-timing-editor" class="edit-timing-editor"></div>
+              </div>
+            </details>
+            <details class="structured-editor" open>
+              <summary>Edit canonical sound plan</summary>
+              <div class="structured-editor-body">
+                <div class="screen-actions"><button id="voice-line-add-button" class="button secondary">Add voice line</button><button id="sound-cue-add-button" class="button secondary">Add sound cue</button><button id="edit-import-audio-button" class="button secondary">Import audio</button><button id="sound-plan-save-button" class="button primary">Save sound plan</button></div>
+                <div class="subheading"><div><div class="eyebrow">Dialogue &amp; narration</div><h3>Voice lines</h3></div></div>
+                <div id="voice-line-editor" class="shot-editor"></div>
+                <div class="subheading"><div><div class="eyebrow">Ambience, music &amp; effects</div><h3>Sound cues</h3></div></div>
+                <div id="sound-cue-editor" class="shot-editor"></div>
+                <div class="subheading"><div><div class="eyebrow">Reviewable media</div><h3>Imported audio candidates</h3></div></div>
+                <div id="edit-audio-candidates" class="candidate-grid"></div>
+              </div>
+            </details>
+            <div class="edit-detail-grid">
+              <section><div class="subheading"><div><div class="eyebrow">Sound &amp; captions</div><h3>Coverage summary</h3></div></div><div id="edit-audio-summary" class="edit-audio-summary"></div></section>
+              <section><div class="subheading"><div><div class="eyebrow">Deliverables</div><h3>Local exports</h3></div></div><div id="edit-export-list" class="edit-export-list"></div></section>
+            </div>
+          </section>
+
+          <section class="screen panel review-panel" data-screen="review" hidden>
+            <div class="panel-heading screen-heading">
+              <div><div class="eyebrow">Human approval gate</div><h2>Review</h2><p>Preview prompts, hand off generation, paste responses, inspect diffs, and apply with rollback.</p></div>
+            </div>
+            <div class="review-toolbar">
+              <select id="review-stage" aria-label="Planning stage"></select>
+              <button id="prompt-preview-button" class="button secondary">Preview prompt</button>
+              <button id="queue-manual-button" class="button secondary">Queue manual</button>
+              <button id="queue-codex-button" class="button primary">Queue Codex web</button>
+            </div>
+            <pre id="prompt-preview" class="prompt-preview" hidden></pre>
+            <div class="subheading"><div><div class="eyebrow">Operator handoffs</div><h3>Pending responses</h3></div></div>
+            <div id="review-request-list" class="review-list"></div>
+            <div class="subheading"><div><div class="eyebrow">Proposed changes</div><h3>Collected outputs</h3></div></div>
+            <div id="review-output-list" class="review-list"></div>
+            <div class="subheading"><div><div class="eyebrow">Rollback</div><h3>Applied backups</h3></div></div>
+            <div id="applied-backup-list" class="history-list"></div>
+          </section>
+
+          <section class="screen panel settings-panel" data-screen="settings" hidden>
+            <div class="panel-heading screen-heading">
+              <div><div class="eyebrow">Local operations</div><h2>Settings &amp; Doctor</h2><p>Inspect local readiness, provider capability, recovery, and safe cleanup without exposing secret values.</p></div>
+            </div>
+            <section class="studio-process-card" aria-label="Start and stop the local studio">
+              <div><div class="eyebrow">Studio process</div><h3>Launch and shut down</h3><p class="field-help">From this project folder, double-click <code>Start MythoFrame.cmd</code>. Keep its terminal window open. Stop with the button here or press <kbd>Ctrl</kbd>+<kbd>C</kbd> in that terminal.</p></div>
+              <button id="stop-studio-button" class="button secondary danger">Stop local studio</button>
+            </section>
+            <div class="subheading"><div><div class="eyebrow">Local model stack</div><h3>MiniMax H3 production runtime</h3></div></div>
+            <section id="local-ai-settings-status" class="local-ai-status" aria-label="Local MiniMax H3 status"></section>
+            <div id="provider-grid" class="provider-grid"></div>
+            <div class="subheading"><div><div class="eyebrow">Local readiness</div><h3>Offline diagnostics</h3></div></div>
+            <p class="field-help">These checks inspect Python, workspace access, FFmpeg, project validation, and missing media. They do not call a model provider or reveal credential values.</p>
+            <div id="doctor-grid" class="doctor-grid"></div>
+            <div class="subheading"><div><div class="eyebrow">Portable operator choices</div><h3>Real-shot production profile</h3></div></div>
+            <p class="field-help">This project-local profile stores no credentials. Save the actual provider/model and the current terms, pricing, content-rule, download, and cost evidence before preparing a handoff.</p>
+            <form id="production-profile-form" class="production-profile-form">
+              <div class="production-stage-grid">
+                <fieldset data-production-stage="image"><legend>Image / first frame</legend>
+                  <div class="editor-grid two"><label>Execution<select name="execution_mode"><option value="codex_web">Codex web</option><option value="manual_file">Manual web</option><option value="api_command">Configured API</option></select></label><label>Candidates<input name="candidate_count" type="number" min="2" max="20" /></label></div>
+                  <div class="editor-grid two"><label>Provider<input name="provider" placeholder="ChatGPT Images" /></label><label>Model<input name="model" placeholder="gpt-image-2 or web model label" /></label></div>
+                  <div class="editor-grid two"><label>Site label<input name="site" /></label><label>Generation URL<input name="url" type="url" /></label></div>
+                  <div class="editor-grid two"><label>Aspect ratio<input name="aspect_ratio" /></label><label>Resolution<input name="resolution" /></label></div>
+                  <div class="editor-grid two"><label>Terms URL<input name="terms_url" type="url" /></label><label>Reviewed<input name="terms_reviewed_utc" type="date" /></label></div>
+                  <div class="editor-grid two"><label>Content rules URL<input name="content_rules_url" type="url" /></label><label>Reviewed<input name="content_rules_reviewed_utc" type="date" /></label></div>
+                  <div class="editor-grid two"><label>Pricing URL<input name="pricing_url" type="url" /></label><label>Reviewed<input name="pricing_reviewed_utc" type="date" /></label></div>
+                  <div class="editor-grid two"><label>Download format<input name="download_format" placeholder="PNG" /></label><label>Paid?<input name="paid" type="checkbox" /></label></div>
+                  <div class="editor-grid two"><label>Unit cost<input name="unit_amount" type="number" min="0" step="0.001" /></label><label>Currency<input name="currency" maxlength="8" /></label></div>
+                  <label>Limits / operator notes<textarea name="operator_notes" rows="2"></textarea></label>
+                </fieldset>
+                <fieldset data-production-stage="video"><legend>Video / selected frame</legend>
+                  <div class="editor-grid two"><label>Execution<select name="execution_mode"><option value="codex_web">Codex web</option><option value="manual_file">Manual web</option><option value="api_command">Configured API</option></select></label><label>Candidates<input name="candidate_count" type="number" min="1" max="20" /></label></div>
+                  <div class="editor-grid two"><label>Provider<input name="provider" placeholder="Dreamina Seedance" /></label><label>Model<input name="model" placeholder="Seedance 2.0" /></label></div>
+                  <div class="editor-grid two"><label>Site label<input name="site" /></label><label>Generation URL<input name="url" type="url" /></label></div>
+                  <div class="editor-grid two"><label>Resolution<input name="resolution" /></label><label>Duration seconds<input name="duration_seconds" type="number" min="1" max="300" step="0.1" /></label></div>
+                  <label>Audio disposition<select name="audio_disposition"><option value="unreviewed">Unreviewed</option><option value="native_audio">Use and review native audio</option><option value="intentionally_silent">Intentionally silent</option><option value="separate_audio">Separate imported audio</option></select></label>
+                  <div class="editor-grid two"><label>Terms URL<input name="terms_url" type="url" /></label><label>Reviewed<input name="terms_reviewed_utc" type="date" /></label></div>
+                  <div class="editor-grid two"><label>Content rules URL<input name="content_rules_url" type="url" /></label><label>Reviewed<input name="content_rules_reviewed_utc" type="date" /></label></div>
+                  <div class="editor-grid two"><label>Pricing URL<input name="pricing_url" type="url" /></label><label>Reviewed<input name="pricing_reviewed_utc" type="date" /></label></div>
+                  <div class="editor-grid two"><label>Download format<input name="download_format" placeholder="MP4" /></label><label>Paid?<input name="paid" type="checkbox" /></label></div>
+                  <div class="editor-grid two"><label>Unit cost<input name="unit_amount" type="number" min="0" step="0.001" /></label><label>Currency<input name="currency" maxlength="8" /></label></div>
+                  <label>Limits / operator notes<textarea name="operator_notes" rows="2"></textarea></label>
+                </fieldset>
+              </div>
+              <div class="screen-actions"><button id="production-profile-save-button" class="button primary" type="submit">Save production profile</button></div>
+            </form>
+            <div class="subheading"><div><div class="eyebrow">Cost-safe acceptance</div><h3>Simulated external batch</h3></div></div>
+            <p class="field-help">This persistent fake provider makes no network request and spends nothing. It exercises the same estimate, fresh approval token, submission, polling, collection, and cost ledger used by future paid adapters.</p>
+            <div class="editor-grid three simulation-form">
+              <label>Stage<select id="simulation-stage"><option value="image">Image candidates</option><option value="video" selected>Video candidates</option><option value="audio">Audio candidates</option></select></label>
+              <label>Shot numbers<input id="simulation-shots" value="1" placeholder="1, 2" /></label>
+              <label>Candidates per shot<input id="simulation-candidates" type="number" min="1" max="3" value="1" /></label>
+            </div>
+            <div class="screen-actions simulation-actions"><button id="simulation-estimate-button" class="button secondary">Estimate batch</button><button id="simulation-create-button" class="button primary">Create approval batch</button></div>
+            <div id="simulation-approval" class="approval-panel"></div>
+            <div class="subheading"><div><div class="eyebrow">Real motion with native audio</div><h3>OpenRouter Seedance 2.0</h3></div></div>
+            <p class="field-help"><strong>Estimate-only safety preview:</strong> this panel derives prompts and hashes from the selected storyboard, <code>video_prompts.csv</code>, and selected character/environment references. Paid job creation is disabled until documented immutable public-HTTPS media staging and submission-time exact-rights revalidation are implemented. <strong>No job, upload, generation, or charge can occur from this panel today.</strong></p>
+            <div class="editor-grid two simulation-form">
+              <label>Shot numbers<input id="seedance-shots" value="1, 2, 3, 4" placeholder="Blank uses every ready selected shot" /></label>
+              <label>Fixed output<input value="5 seconds / 16:9 / 1080p / native audio / one candidate" readonly /></label>
+            </div>
+            <div class="screen-actions simulation-actions"><button id="seedance-estimate-button" class="button secondary">Estimate exact paid scope</button><button id="seedance-create-button" class="button primary">Create unapproved batch</button></div>
+            <div id="seedance-approval" class="approval-panel"></div>
+            <div class="subheading"><div><div class="eyebrow">Recovery &amp; storage</div><h3>Local maintenance</h3></div><button id="maintenance-refresh-button" class="button secondary">Refresh maintenance</button></div>
+            <p class="field-help">Runtime backups contain only the rebuildable task ledger. Restore and rebuild pause the local worker and are blocked while any task is active. Project cleanup can remove only explicitly selected, rejected, unreferenced candidates; selected media is always protected.</p>
+            <div id="maintenance-status" class="maintenance-status"></div>
+            <div class="maintenance-actions">
+              <button id="maintenance-backup-button" class="button secondary">Back up task ledger</button>
+              <label>Verified restore point<select id="maintenance-backup-select"><option value="">No backup selected</option></select></label>
+              <button id="maintenance-restore-button" class="button secondary">Restore selected backup</button>
+              <button id="maintenance-rebuild-button" class="button secondary danger">Rebuild task ledger</button>
+            </div>
+            <div class="maintenance-grid">
+              <section><div class="subheading"><div><div class="eyebrow">Temporary files</div><h3>Stale staging plan</h3></div><button id="temp-cleanup-button" class="button secondary danger">Delete reviewed stale files</button></div><div id="temp-cleanup-plan" class="cleanup-plan"></div></section>
+              <section><div class="subheading"><div><div class="eyebrow">Project assets</div><h3>Rejected candidate plan</h3></div><button id="asset-cleanup-button" class="button secondary danger">Delete checked rejected assets</button></div><div id="asset-cleanup-plan" class="cleanup-plan"></div></section>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="local-production-dialog" class="wide-dialog" aria-labelledby="local-production-title">
+      <form id="local-production-form" method="dialog">
+        <div class="dialog-heading"><div><div class="eyebrow">One-click local studio</div><h2 id="local-production-title">Create a complete local movie</h2><p>Supply story text, reference images, or both. Planning, cast locks, storyboards, H3 video, dialogue, ambience, and an automatic unreviewed preview are queued locally. Canonical world/prop locks and shared shot boundaries are included.</p></div><button class="icon-button" value="cancel" aria-label="Close local movie dialog">&times;</button></div>
+        <section id="local-ai-dialog-status" class="local-ai-inline-status" aria-live="polite"></section>
+        <div class="editor-grid two">
+          <label>Title<input name="title" required maxlength="200" placeholder="雨夜归仙" /></label>
+          <label>Project slug <span class="muted">(optional)</span><input name="slug" pattern="[A-Za-z0-9_\-]*" placeholder="auto-generated-from-title" /></label>
+          <label>Length<select name="target_seconds"><option value="20" selected>20 seconds — 4 × ~5s shots; recommended</option><option value="40">40 seconds — 8 × ~5s shots</option><option value="60">60 seconds — 12 × ~5s shots</option><option value="90">90 seconds — 18 × ~5s shots</option></select></label>
+          <label>Format<select name="aspect_ratio"><option value="16:9" selected>16:9 landscape</option><option value="9:16">9:16 vertical</option><option value="1:1">1:1 square</option></select></label>
+          <label>Language<input name="language" value="zh-CN" maxlength="40" /></label>
+          <label>Visual style<input name="visual_style" value="cinematic Chinese fantasy realism" maxlength="1000" /></label>
+          <label>Local quality<select name="generation_profile"><option value="balanced" selected>Balanced 1080p — validated baseline</option><option value="turbo">Official H3 Turbo 8-step — experimental A/B</option><option value="fast">Fast draft 1080p — softer baseline</option><option value="quality">Maximum H3 detail 1080p — slowest</option></select></label>
+        </div>
+        <label>Story / source text<textarea name="source_text" rows="10" maxlength="150000" placeholder="Paste an original or authorized excerpt, outline, scene, or complete short story. Leave blank when reference images carry the material."></textarea></label>
+        <label>Reference material <span class="muted">(optional, up to 4 PNG/JPEG/WebP images; 25 MB total)</span><input name="source_images" type="file" accept="image/png,image/jpeg,image/webp" multiple /><small class="field-help">The first image in the ordered list below is the shared cast-identity anchor used by every generated shot. If several recurring characters appear, make this a clear lineup containing all of them. Images 2–4 help the planner understand story, wardrobe, locations, or props, but do not become additional face anchors.</small></label>
+        <ol id="local-production-file-list" class="ordered-reference-list" aria-label="Ordered local movie reference images" aria-live="polite"></ol>
+        <div class="editor-grid two">
+          <label>Rights basis<select name="rights_basis" required><option value="original">I created it</option><option value="licensed">Licensed</option><option value="public_domain">Public domain</option><option value="authorized_user_material">Otherwise authorized</option></select></label>
+          <label>Automation<select name="auto_queue_video"><option value="true" selected>Plan + generate all shots</option><option value="false">Plan only; review before generating</option></select></label>
+        </div>
+        <label class="checkbox-label"><input name="rights_confirmed" type="checkbox" required /> I confirm I have the right to adapt and process the supplied material locally.</label>
+        <p id="local-quality-help" class="field-help" aria-live="polite">Each preset is assembled from sequential ~5-second H3 jobs: 20s = 4, 40s = 8, 60s = 12, and 90s = 18. Balanced is the validated 20-step baseline. Turbo uses the publisher's pinned 8-step LoRA and must be A/B reviewed before release. Both keep raw H3 clips and create separate AI-upscaled deliveries. No cloud API or paid provider is used.</p>
+        <div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button id="local-production-submit" class="button primary" value="default">Queue complete local movie</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="new-project-dialog" aria-labelledby="new-project-title">
+      <form id="new-project-form" method="dialog">
+        <div class="dialog-heading"><div><div class="eyebrow">New production</div><h2 id="new-project-title">Create a project</h2></div><button class="icon-button" value="cancel" aria-label="Close new project dialog">&times;</button></div>
+        <label>Project title<input name="title" required placeholder="The Clockmaker&rsquo;s Star" /></label>
+        <label>Project slug<input name="slug" required placeholder="clockmakers-star" pattern="[A-Za-z0-9_\-]+" /></label>
+        <div class="form-row">
+          <label>Aspect ratio<select name="aspect_ratio"><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
+          <label>Runtime<input name="runtime" value="30-45 seconds" /></label>
+        </div>
+        <div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button class="button primary" value="default">Create project</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="import-bundle-dialog" aria-labelledby="import-bundle-title">
+      <form id="import-bundle-form" method="dialog">
+        <div class="dialog-heading"><div><div class="eyebrow">Portable project</div><h2 id="import-bundle-title">Import bundle</h2></div><button class="icon-button" value="cancel" aria-label="Close bundle import dialog">&times;</button></div>
+        <label>MythoFrame bundle<input name="bundle" type="file" accept=".mythoframe.zip,.zip,application/zip" required /></label>
+        <label>New project slug <span class="muted">(optional)</span><input name="slug" placeholder="leave blank to use the bundled slug" pattern="[A-Za-z0-9_\-]*" /></label>
+        <p class="field-help">Import never overwrites an existing project. Enter a new slug when restoring a second copy.</p>
+        <div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button class="button primary" value="default">Import local copy</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="import-media-dialog" aria-labelledby="import-media-title">
+      <form id="import-media-form" method="dialog">
+        <div class="dialog-heading"><div><div class="eyebrow">Controlled upload</div><h2 id="import-media-title">Import media candidate</h2></div><button class="icon-button" value="cancel" aria-label="Close media import dialog">&times;</button></div>
+        <label>Local media file<input name="media" type="file" required /></label>
+        <div class="form-row">
+          <label>Asset type<select name="asset_type"><option value="storyboard">Storyboard image</option><option value="reference">Character reference</option><option value="video_clip">Video clip</option><option value="voice">Voice</option><option value="sfx">Sound effect</option><option value="music">Music</option><option value="export">Rendered export</option></select></label>
+          <label>Candidate ID<input name="candidate_id" required pattern="[A-Za-z0-9._\-]{1,120}" placeholder="shot_001_candidate_a" /></label>
+        </div>
+        <div class="form-row">
+          <label>Shot number<input name="shot" type="number" min="1" max="999" /></label>
+          <label>Character/entity ID<input name="entity" pattern="[A-Za-z0-9._\-]*" /></label>
+        </div>
+        <div class="form-row">
+          <label>Voice line ID<input name="line" type="number" min="1" placeholder="Only for voice assets" /></label>
+          <label>Sound cue ID<input name="cue" pattern="[A-Za-z0-9._\-]{0,120}" placeholder="Only for SFX / music" /></label>
+        </div>
+        <div class="form-row">
+          <label>Linked task ID<input name="job_id" pattern="[A-Za-z0-9._\-]*" placeholder="Auto-fills provider, model, settings, attempt" /></label>
+          <label>Provider/source label<input name="provider" value="manual_upload" /></label>
+        </div>
+        <div class="form-row">
+          <label>Model<input name="model" placeholder="Exact provider model" /></label>
+          <label>Provider request ID<input name="request_id" placeholder="Web request or download ID" /></label>
+        </div>
+        <div class="form-row">
+          <label>Remote task ID<input name="remote_id" /></label>
+          <label>Attempt<input name="attempt" type="number" min="1" /></label>
+        </div>
+        <label>Video sound review<select name="sound_disposition"><option value="unreviewed">Unreviewed</option><option value="native_audio_accepted">Native audio accepted</option><option value="intentionally_silent">Intentionally silent</option><option value="separate_audio_pending">Separate audio pending</option></select></label>
+        <label>Review / provenance notes<textarea name="notes" rows="2" placeholder="Why this candidate was imported, generation variation, review observations"></textarea></label>
+        <p class="field-help">Every repeated shot import gets the next asset version automatically. Linking a task makes its provider, model, settings, input hash, remote ID, and attempt authoritative.</p>
+        <div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button class="button primary" value="default">Import candidate</button></div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

@@ -26,12 +26,12 @@ The safe CLI default is `manual_file`, but the main production path when Codex i
 
 mythoframe request-stage {slug} video_prompts --mode codex_web
 
-Codex should try browser automation first, use computer-use automation only when the provider UI requires it, and fall back to manual paste/download if the site blocks automation.
+Codex should check current provider terms first, use browser/computer automation only when permitted, and otherwise prepare a manual paste/upload/download handoff. Dreamina is currently manual-only.
 
 ## Seedance-First Media Loop
 
 Use Seedance for generated video clips and native clip audio whenever possible.
-Use Dreamina/CapCut first, Runway as the reliable fallback, and seedance2.ai only as a cheap unofficial candidate after testing.
+Use Dreamina Seedance 2.0 first through its manual web workflow and Runway as the documented paid fallback.
 Use one image provider for references/keyframes: ChatGPT Images, Gemini/Nano Banana, or Seedream.
 `request-stage` and `next` use the seedance-first provider profile by default.
 
@@ -70,7 +70,7 @@ def provider_guide() -> str:
 
 ## Access Rule
 
-Prefer Dreamina/CapCut web UI first. Use Runway as the reliable paid fallback. Treat seedance2.ai as a cheap unofficial candidate only after payment, export, and quality checks. Treat direct ByteDance/BytePlus/Volcengine API access as an optional later backend only after the user explicitly chooses API automation and accepts the provider cost/onboarding requirements.
+Prefer Dreamina's manual Seedance 2.0 web UI first while its current terms prohibit automated interaction. Use Runway as the documented paid fallback. Treat direct ByteDance/BytePlus/Volcengine API access as an optional later backend only after the user explicitly chooses API automation and accepts the provider cost/onboarding requirements.
 
 ## Not Required At First
 

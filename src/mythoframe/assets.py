@@ -38,8 +38,9 @@ def asset_path(
         )
     if asset_type == "storyboard":
         _require(shot, "shot")
+        role_suffix = "_exit" if label == "exit_keyframe" else ""
         return project_path / "assets" / "storyboards" / (
-            f"shot_{shot:03d}_img_v{version:03d}.{ext or 'png'}"
+            f"shot_{shot:03d}{role_suffix}_img_v{version:03d}.{ext or 'png'}"
         )
     if asset_type == "video_clip":
         _require(shot, "shot")

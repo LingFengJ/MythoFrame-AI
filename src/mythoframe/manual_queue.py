@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from mythoframe.schemas import OUTPUT_MARKER
+from mythoframe.storage import atomic_write_text, project_locked
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class RequestRecord:
     target_site: str = ""
 
 
+@project_locked
 def create_request(
     project_path: Path,
     stage: str,
@@ -29,31 +31,34 @@ def create_request(
     mode: str = "manual_file",
     metadata: dict[str, str] | None = None,
     acceptance_checklist: list[str] | None = None,
+    request_id: str | None = None,
 ) -> RequestRecord:
-    request_id = _request_id(stage)
+    request_id = request_id or _request_id(stage)
+    if not request_id or any(character not in _REQUEST_ID_CHARS for character in request_id):
+        raise ValueError("Request id may contain letters, numbers, dots, hyphens, and underscores only.")
     pending = project_path / "requests" / "pending"
     pending.mkdir(parents=True, exist_ok=True)
 
     request_path = pending / f"{request_id}.request.md"
     response_path = pending / f"{request_id}.response.md"
 
-    request_path.write_text(
-        _request_text(
-            request_id=request_id,
-            stage=stage,
-            prompt=prompt,
-            mode=mode,
-            metadata=metadata or {},
-            acceptance_checklist=acceptance_checklist or [],
-        ),
-        encoding="utf-8",
-        newline="\n",
-    )
-    response_path.write_text(
-        _response_text(request_id=request_id, stage=stage, mode=mode),
-        encoding="utf-8",
-        newline="\n",
-    )
+    if not request_path.exists():
+        atomic_write_text(
+            request_path,
+            _request_text(
+                request_id=request_id,
+                stage=stage,
+                prompt=prompt,
+                mode=mode,
+                metadata=metadata or {},
+                acceptance_checklist=acceptance_checklist or [],
+            ),
+        )
+    if not response_path.exists():
+        atomic_write_text(
+            response_path,
+            _response_text(request_id=request_id, stage=stage, mode=mode),
+        )
     return RequestRecord(
         request_id=request_id,
         stage=stage,
@@ -143,6 +148,7 @@ def wait_for_response(
         time.sleep(poll_seconds)
 
 
+@project_locked
 def collect_response(project_path: Path, request_id: str) -> Path:
     pending = project_path / "requests" / "pending"
     completed = project_path / "requests" / "completed"
@@ -161,7 +167,7 @@ def collect_response(project_path: Path, request_id: str) -> Path:
     output_dir = project_path / "outputs" / stage
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / f"{request_id}.md"
-    output_path.write_text(body + "\n", encoding="utf-8", newline="\n")
+    atomic_write_text(output_path, body + "\n")
 
     if request_path.exists():
         shutil.move(str(request_path), str(completed / request_path.name))
@@ -174,6 +180,11 @@ def _request_id(stage: str) -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     safe_stage = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in stage)
     return f"{stamp}_{safe_stage}"
+
+
+_REQUEST_ID_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+)
 
 
 def _stage_from_request_id(request_id: str) -> str:

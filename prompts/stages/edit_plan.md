@@ -50,7 +50,7 @@ Return valid JSON only. Use this shape:
 {
   "timeline": {
     "aspect_ratio": "16:9",
-    "runtime": "60-90 seconds",
+    "runtime": "use the project bible target runtime",
     "frame_rate": "24fps or 30fps"
   },
   "clips": [
@@ -80,3 +80,23 @@ Return valid JSON only. Use this shape:
 ```
 
 Do not include commentary outside JSON.
+
+## Finishing from observed footage
+
+- Treat generated take length separately from retained picture duration. Trim
+  empty lead-ins and tails using observed action and independently measured
+  speech. Preserve complete words and a natural breath/reaction allowance.
+- Describe each cut's action, evidence, or emotional reason in `notes`. Do not
+  use a uniform clip-duration grid or default dissolves as a pacing solution.
+- Picture and audio may have different boundaries. For a J/L cut, describe the
+  offscreen voice continuation/start and its timing in audio entries and notes.
+  Keep native source time aligned whenever the speaking mouth is visible.
+  Reject accidental overlaps between retained words from different speakers.
+- Use genuine prop-transfer and evidence coverage. Never claim a freeze frame,
+  duplicated loop, subtitle, or planned storyboard is observed moving action.
+- Retain source hashes and measured frame/word ranges in a finishing sidecar.
+  If source bytes change, invalidate the corresponding review and rebuild.
+- Continue restrained ambience/music across cuts, duck below dialogue, and
+  measure the completed mix. Sound effects follow actual visible contact.
+- Technical checks, creative acceptance, human listening, and platform approval
+  are separate gates. Do not turn an automatic pass into a release approval.

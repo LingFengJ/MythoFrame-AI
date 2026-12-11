@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import platform
-import shutil
 import sys
 import tempfile
 import urllib.error
@@ -15,6 +14,7 @@ from pathlib import Path
 
 from mythoframe.media import missing_media
 from mythoframe.project import validate_project
+from mythoframe.renderer import find_ffmpeg
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ def run_doctor(
         _python_check(),
         _root_check(root),
         _writable_check(root),
-        _ffmpeg_check(),
+        _ffmpeg_check(root, project_path),
         _openai_key_check(),
     ]
     if project_path is not None:
@@ -73,8 +73,9 @@ def _writable_check(root: Path) -> DiagnosticCheck:
     return DiagnosticCheck("workspace_write", "ok", "workspace root is writable")
 
 
-def _ffmpeg_check() -> DiagnosticCheck:
-    ffmpeg = shutil.which("ffmpeg")
+def _ffmpeg_check(root: Path, project_path: Path | None) -> DiagnosticCheck:
+    probe_path = project_path or (root / "projects" / "__doctor__")
+    ffmpeg = find_ffmpeg(probe_path)
     if ffmpeg:
         return DiagnosticCheck("ffmpeg", "ok", ffmpeg)
     return DiagnosticCheck("ffmpeg", "warn", "ffmpeg not found; rough-cut rendering will be unavailable")

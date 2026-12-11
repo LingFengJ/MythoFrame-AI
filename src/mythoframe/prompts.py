@@ -28,7 +28,7 @@ STAGE_SPECS: dict[str, StageSpec] = {
         expected_format="markdown",
         acceptance_checklist=(
             "Keeps source rights and upload risks explicit.",
-            "Compresses the source into one 60-90 second cinematic scene.",
+            "Compresses the source into one cinematic scene at the configured runtime.",
             "Identifies character, conflict, emotional arc, and visual hook.",
         ),
     ),
@@ -39,7 +39,7 @@ STAGE_SPECS: dict[str, StageSpec] = {
         output_artifacts=("script.md",),
         expected_format="markdown",
         acceptance_checklist=(
-            "Fits a 60-90 second horizontal short.",
+            "Fits the configured project runtime and aspect ratio.",
             "Includes dialogue, narration, emotion, and visual intent.",
             "Avoids trying to cover an entire book or arc.",
         ),

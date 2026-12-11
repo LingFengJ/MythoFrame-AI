@@ -37,6 +37,14 @@ def stage_statuses(project_path: Path) -> list[StageStatus]:
         artifact_statuses = [_artifact_status(project_path / artifact) for artifact in artifacts]
         if any(status == "missing" for status, _detail in artifact_statuses):
             status = "missing"
+        elif stage == "sound_plan" and any(
+            artifact_status == "ready"
+            for artifact_status, _detail in artifact_statuses
+        ):
+            # Dialogue and designed sound are independent lanes.  A deliberately
+            # dialogue-free project is complete when its sound cues are planned,
+            # and a voice-only project need not invent a music/SFX row.
+            status = "ready"
         elif all(status == "ready" for status, _detail in artifact_statuses):
             status = "ready"
         else:

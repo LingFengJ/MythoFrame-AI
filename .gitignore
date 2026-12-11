@@ -18,7 +18,12 @@ dist/
 build/
 *.egg-info/
 
-projects/*/assets/
-projects/*/requests/
-projects/*/outputs/
+.mythoframe/
+.tools/
+projects/
+outputs/
+bundles/
+*.safetensors
+*.gguf
+*.ckpt
 

@@ -24,7 +24,7 @@ SEEDANCE_FIRST_STAGE_PROVIDERS: dict[str, StageProvider] = {
     "script": StageProvider(
         target_site="ChatGPT web or OpenAI",
         target_model="gpt-4.1-mini for cheap testing; stronger model if quality needs it",
-        operator_notes="Text planning stage. Keep the script short enough for a 60-90 second short.",
+        operator_notes="Text planning stage. Keep the script within the project-configured runtime.",
     ),
     "characters": StageProvider(
         target_site="ChatGPT web or OpenAI",
@@ -42,15 +42,14 @@ SEEDANCE_FIRST_STAGE_PROVIDERS: dict[str, StageProvider] = {
         operator_notes="Generate character references and selected keyframes/storyboards before Seedance video.",
     ),
     "video_prompts": StageProvider(
-        target_site="Dreamina/CapCut first; Runway or seedance2.ai fallback",
+        target_site="Dreamina Seedance 2.0 first; Runway paid fallback",
         target_model="Seedance 2.0",
         operator_notes=(
-            "Seedance-first video stage. Test Dreamina/CapCut first because it is "
-            "the closest official consumer web route found so far. Use Runway as "
-            "the reliable paid fallback and seedance2.ai only as a cheap unofficial "
-            "candidate after output/payment checks. Avoid direct API unless explicitly "
-            "chosen. Prefer image-to-video from selected storyboard frames and use "
-            "native audio where useful."
+            "Seedance-first video stage. Use Dreamina's official consumer route first "
+            "when the signed-in account/region exposes it, but operate Dreamina manually "
+            "while its current terms prohibit automated interaction. Use Runway as the "
+            "documented paid fallback. Avoid direct API unless explicitly chosen. Prefer image-to-"
+            "video from selected storyboard frames and use native audio where useful."
         ),
     ),
     "sound_plan": StageProvider(

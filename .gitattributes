@@ -1,0 +1,2 @@
+# cmd.exe expects CRLF when jumping to a batch label.
+*.cmd text eol=crlf
